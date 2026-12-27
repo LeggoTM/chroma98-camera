@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer rangefinder lens ring -->
+    <path
+        android:fillColor="#0E0E10"
+        android:strokeColor="#E8E4DA"
+        android:strokeWidth="3.5"
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z" />
+    <!-- Inner aperture ring -->
+    <path
+        android:fillColor="#18181D"
+        android:strokeColor="#F5A623"
+        android:strokeWidth="2.5"
+        android:pathData="M54,36 A18,18 0 1,1 53.99,36 Z" />
+    <!-- Lens glass -->
+    <path
+        android:fillColor="#12212B"
+        android:pathData="M54,42 A12,12 0 1,1 53.99,42 Z" />
+    <!-- Specular cyan reflection -->
+    <path
+        android:fillColor="#45C4D6"
+        android:fillAlpha="0.85"
+        android:pathData="M48,47 A3.5,3.5 0 1,1 47.99,47 Z" />
+    <!-- Warm amber halation dot -->
+    <path
+        android:fillColor="#FF6D1A"
+        android:fillAlpha="0.85"
+        android:pathData="M60,59 A2,2 0 1,1 59.99,59 Z" />
+    <!-- Red shutter record dot -->
+    <path
+        android:fillColor="#D93829"
+        android:pathData="M79,30 A3.5,3.5 0 1,1 78.99,30 Z" />
+</vector>

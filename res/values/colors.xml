@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_oled">#0A0A0C</color>
+    <color name="surface_dark">#141418</color>
+    <color name="surface_elevated">#1E1E24</color>
+    <color name="border_subtle">#2D2D35</color>
+    <color name="text_primary">#F2F1EC</color>
+    <color name="text_secondary">#9B9A94</color>
+    <color name="accent_amber">#F5A623</color>
+    <color name="accent_film">#E8A33D</color>
+    <color name="accent_ccd">#45C4D6</color>
+    <color name="accent_bw">#D8D8D2</color>
+    <color name="date_orange">#FF6D1A</color>
+    <color name="shutter_red">#D93829</color>
+</resources>

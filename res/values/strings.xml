@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Chroma98</string>
+    <string name="camera_permission_title">Camera Access Needed</string>
+    <string name="camera_permission_body">Chroma98 uses your OnePlus 12 cameras with real-time 90s film &amp; 2000s CCD color science. All processing runs offline on your phone.</string>
+    <string name="grant_permission">Enable Camera</string>
+</resources>
