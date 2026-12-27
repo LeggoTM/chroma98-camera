@@ -5,6 +5,9 @@ import android.opengl.GLES11Ext;
 import android.opengl.GLES30;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 
 import com.chroma98.camera.model.CameraState;
 
@@ -19,6 +22,7 @@ import javax.microedition.khronos.opengles.GL10;
  * Renders center-cropped camera preview through the active film/CCD shader.
  */
 public final class ViewfinderRenderer implements GLSurfaceView.Renderer {
+    private static final String TAG = "Chroma98.GL";
 
     public interface SurfaceReadyListener {
         void onSurfaceTextureReady(SurfaceTexture texture);
@@ -41,6 +45,7 @@ public final class ViewfinderRenderer implements GLSurfaceView.Renderer {
     private final GLSurfaceView glView;
     private final CameraState state;
     private final SurfaceReadyListener listener;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private final FloatBuffer posBuffer = GlUtil.floatBuffer(QUAD_POS);
     private final FloatBuffer uvBuffer = GlUtil.floatBuffer(QUAD_UV);
@@ -49,6 +54,7 @@ public final class ViewfinderRenderer implements GLSurfaceView.Renderer {
     private final float[] finalTexMatrix = new float[16];
 
     private final AtomicBoolean frameAvailable = new AtomicBoolean(false);
+    private volatile boolean hasReceivedFrame = false;
 
     private int program;
     private FilmShaders.Uniforms uniforms;
@@ -73,6 +79,21 @@ public final class ViewfinderRenderer implements GLSurfaceView.Renderer {
     public void setCameraBufferSize(int width, int height) {
         this.bufferW = Math.max(1, width);
         this.bufferH = Math.max(1, height);
+        SurfaceTexture st = this.surfaceTexture;
+        if (st != null) {
+            try {
+                st.setDefaultBufferSize(this.bufferW, this.bufferH);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public void resetFrameState() {
+        hasReceivedFrame = false;
+        frameAvailable.set(false);
+    }
+
+    public String getLiveStatus() {
+        return bufferW + "×" + bufferH + " • " + (hasReceivedFrame ? (frameCount + " frames") : "waiting for frame");
     }
 
     public SurfaceTexture getSurfaceTexture() {
@@ -85,14 +106,35 @@ public final class ViewfinderRenderer implements GLSurfaceView.Renderer {
         program = GlUtil.createProgram(FilmShaders.vertexShader(), FilmShaders.fragmentShader(true));
         uniforms = new FilmShaders.Uniforms(program);
         oesTexId = GlUtil.createExternalTexture();
-        surfaceTexture = new SurfaceTexture(oesTexId);
-        surfaceTexture.setDefaultBufferSize(bufferW, bufferH);
-        surfaceTexture.setOnFrameAvailableListener(st -> {
-            frameAvailable.set(true);
-            glView.requestRender();
-        });
+
+        // Release any previous SurfaceTexture tied to a destroyed EGL context
+        SurfaceTexture old = this.surfaceTexture;
+        if (old != null) {
+            try {
+                old.setOnFrameAvailableListener(null);
+                old.release();
+            } catch (Exception ignored) {}
+        }
+
+        frameAvailable.set(false);
+        hasReceivedFrame = false;
+
+        SurfaceTexture newSt = new SurfaceTexture(oesTexId);
+        newSt.setDefaultBufferSize(bufferW, bufferH);
+        newSt.setOnFrameAvailableListener(st -> {
+            if (st == surfaceTexture) {
+                frameAvailable.set(true);
+                glView.requestRender();
+            }
+        }, mainHandler);
+        this.surfaceTexture = newSt;
+
         if (listener != null) {
-            glView.post(() -> listener.onSurfaceTextureReady(surfaceTexture));
+            mainHandler.post(() -> {
+                if (this.surfaceTexture == newSt) {
+                    listener.onSurfaceTextureReady(newSt);
+                }
+            });
         }
     }
 
@@ -106,11 +148,24 @@ public final class ViewfinderRenderer implements GLSurfaceView.Renderer {
     @Override
     public void onDrawFrame(GL10 gl) {
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
-        if (surfaceTexture == null) return;
+        SurfaceTexture st = this.surfaceTexture;
+        if (st == null) return;
 
         if (frameAvailable.compareAndSet(true, false)) {
-            surfaceTexture.updateTexImage();
-            surfaceTexture.getTransformMatrix(stMatrix);
+            try {
+                // Ensure the external texture unit is bound before updateTexImage()
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+                GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTexId);
+                st.updateTexImage();
+                st.getTransformMatrix(stMatrix);
+                hasReceivedFrame = true;
+            } catch (RuntimeException e) {
+                Log.w(TAG, "updateTexImage skipped", e);
+            }
+        }
+
+        if (!hasReceivedFrame) {
+            return;
         }
 
         // Compute center-crop scaling so the camera preview never distorts
@@ -166,10 +221,13 @@ public final class ViewfinderRenderer implements GLSurfaceView.Renderer {
     }
 
     public void release() {
-        if (surfaceTexture != null) {
-            surfaceTexture.setOnFrameAvailableListener(null);
-            surfaceTexture.release();
-            surfaceTexture = null;
+        SurfaceTexture old = this.surfaceTexture;
+        this.surfaceTexture = null;
+        if (old != null) {
+            try {
+                old.setOnFrameAvailableListener(null);
+                old.release();
+            } catch (Exception ignored) {}
         }
     }
 }

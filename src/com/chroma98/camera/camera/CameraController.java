@@ -58,7 +58,7 @@ public final class CameraController {
     private CameraDevice cameraDevice;
     private CameraCaptureSession captureSession;
     private ImageReader imageReader;
-    private SurfaceTexture targetSurfaceTexture;
+    private volatile SurfaceTexture targetSurfaceTexture;
     private Surface previewSurface;
 
     private String rearCameraId;
@@ -156,7 +156,12 @@ public final class CameraController {
     }
 
     public void setSurfaceTexture(SurfaceTexture st) {
+        SurfaceTexture prev = this.targetSurfaceTexture;
         this.targetSurfaceTexture = st;
+        if (st != null && st != prev && cameraDevice != null && bgHandler != null) {
+            Log.i(TAG, "SurfaceTexture changed while camera open; recreating capture session");
+            bgHandler.post(this::createSession);
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -303,16 +308,27 @@ public final class CameraController {
     }
 
     private void createSession() {
-        if (cameraDevice == null || targetSurfaceTexture == null || imageReader == null) return;
+        SurfaceTexture st = this.targetSurfaceTexture;
+        if (cameraDevice == null || st == null || imageReader == null) return;
         try {
-            targetSurfaceTexture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
-            if (previewSurface != null) previewSurface.release();
-            previewSurface = new Surface(targetSurfaceTexture);
+            if (captureSession != null) {
+                try { captureSession.close(); } catch (Exception ignored) {}
+                captureSession = null;
+            }
+            st.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
+            if (previewSurface != null) {
+                try { previewSurface.release(); } catch (Exception ignored) {}
+            }
+            previewSurface = new Surface(st);
 
             List<Surface> outputs = Arrays.asList(previewSurface, imageReader.getSurface());
             cameraDevice.createCaptureSession(outputs, new CameraCaptureSession.StateCallback() {
                 @Override
                 public void onConfigured(CameraCaptureSession session) {
+                    if (cameraDevice == null || st != targetSurfaceTexture) {
+                        try { session.close(); } catch (Exception ignored) {}
+                        return;
+                    }
                     captureSession = session;
                     updateRepeatingPreview();
                 }
@@ -322,8 +338,9 @@ public final class CameraController {
                     callback.onError("Camera preview session configuration failed.");
                 }
             }, bgHandler);
-        } catch (CameraAccessException e) {
+        } catch (Exception e) {
             Log.e(TAG, "createSession failed", e);
+            callback.onError("Preview start failed: " + e.getMessage());
         }
     }
 
@@ -470,6 +487,10 @@ public final class CameraController {
 
     private void updateRepeatingPreview() {
         if (cameraDevice == null || captureSession == null || previewSurface == null) return;
+        if (!previewSurface.isValid()) {
+            createSession();
+            return;
+        }
         try {
             CaptureRequest.Builder b = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             b.addTarget(previewSurface);

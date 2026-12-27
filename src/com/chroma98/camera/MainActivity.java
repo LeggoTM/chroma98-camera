@@ -203,11 +203,13 @@ public class MainActivity extends Activity implements CameraController.Callback 
         midPills.addView(borderPill);
         topBar.addView(midPills, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        ImageButton settingsBtn = iconButton(R.drawable.ic_settings, v ->
-                SettingsSheetView.show(this, state, activeCameraInfo, () -> {
-                    overlayView.invalidate();
-                    savePrefs();
-                }));
+        ImageButton settingsBtn = iconButton(R.drawable.ic_settings, v -> {
+            String info = activeCameraInfo + "\nPreview: " + renderer.getLiveStatus();
+            SettingsSheetView.show(this, state, info, () -> {
+                overlayView.invalidate();
+                savePrefs();
+            });
+        });
         topBar.addView(settingsBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
         column.addView(topBar);
 
@@ -217,12 +219,13 @@ public class MainActivity extends Activity implements CameraController.Callback 
 
         glView = new GLSurfaceView(this);
         glView.setEGLContextClientVersion(3);
+        glView.setPreserveEGLContextOnPause(true);
         renderer = new ViewfinderRenderer(glView, state, st -> {
             surfaceReady = true;
             cameraController.setSurfaceTexture(st);
             if (hasCameraPermission() && !cameraStarted) {
                 cameraStarted = true;
-                cameraController.open(false);
+                cameraController.open(cameraController.isFrontCamera());
             }
         });
         glView.setRenderer(renderer);
@@ -680,7 +683,10 @@ public class MainActivity extends Activity implements CameraController.Callback 
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         if (requestCode == REQ_CAMERA && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             removePermissionOverlay();
-            if (surfaceReady) {
+            SurfaceTexture st = renderer != null ? renderer.getSurfaceTexture() : null;
+            if (st != null) {
+                surfaceReady = true;
+                cameraController.setSurfaceTexture(st);
                 cameraStarted = true;
                 cameraController.open(false);
             }
@@ -692,7 +698,10 @@ public class MainActivity extends Activity implements CameraController.Callback 
         super.onResume();
         if (orientationListener != null) orientationListener.enable();
         if (glView != null) glView.onResume();
-        if (surfaceReady && hasCameraPermission() && !cameraStarted) {
+        SurfaceTexture st = renderer != null ? renderer.getSurfaceTexture() : null;
+        if (st != null && hasCameraPermission() && !cameraStarted) {
+            surfaceReady = true;
+            cameraController.setSurfaceTexture(st);
             cameraStarted = true;
             cameraController.open(cameraController.isFrontCamera());
         }
